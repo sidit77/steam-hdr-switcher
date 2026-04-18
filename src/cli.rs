@@ -1,7 +1,6 @@
-use std::ffi::{CStr, OsString};
-use std::str::FromStr;
-use windows_sys::Win32::System::Environment::GetCommandLineW;
 use crate::display::Display;
+use std::collections::VecDeque;
+use std::ffi::OsString;
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct Cli {
@@ -12,9 +11,9 @@ pub struct Cli {
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub struct DisplayConfig {
-    filter: DisplayFilter,
-    start_action: StartHdrAction,
-    stop_action: StopHdrAction,
+    pub filter: DisplayFilter,
+    pub start_action: StartHdrAction,
+    pub stop_action: StopHdrAction,
 }
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
@@ -56,29 +55,34 @@ impl Cli {
     pub fn parse() -> Result<Self, CliError> {
         let mut args = std::env::args_os()
             .skip(1)
-            .collect::<Vec<_>>();
+            .collect::<VecDeque<_>>();
 
         let command_seperator = args
             .iter()
             .position(|arg| arg == "--")
             .ok_or(CliError::NoLaunchCommand)?;
 
-        let configs: Vec<DisplayConfig> = args[..command_seperator]
-            .iter()
+        let mut configs: Vec<DisplayConfig> = args
+            .drain(..command_seperator)
             .map(|arg| DisplayConfig::parse(&arg.to_string_lossy()))
             .collect::<Result<_, _>>()?;
 
-        let (command, args) = args[command_seperator + 1..]
-            .split_first_mut()
-            .ok_or(CliError::NoLaunchCommand)?;
+        if configs.is_empty() {
+            configs.push(DisplayConfig {
+                filter: DisplayFilter::Primary,
+                start_action: StartHdrAction::Enable,
+                stop_action: StopHdrAction::Restore,
+            });
+        }
+
+        args.remove(0);
 
         Ok(Self {
             display_configs: configs,
-            command: std::mem::take(command),
-            args: args
-                .iter_mut()
-                .map(std::mem::take)
-                .collect(),
+            command: args
+                .pop_front()
+                .ok_or(CliError::NoLaunchCommand)?,
+            args: args.into(),
         })
     }
 
@@ -87,7 +91,6 @@ impl Cli {
 impl DisplayConfig {
 
     fn parse(s: &str) -> Result<Self, CliError> {
-        let parts = s.split(":").fuse();
         let [filter, start_action, stop_action] = array_split(s, ':')
            .ok_or_else(|| CliError::MalformedDisplayConfig(s.to_string()))?;
         Ok(Self {

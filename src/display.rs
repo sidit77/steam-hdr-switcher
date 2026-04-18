@@ -117,7 +117,7 @@ impl Display {
         ck_err(unsafe { DisplayConfigSetDeviceInfo(&info.header) as _ })
     }
 
-    pub fn get_hdr_state(self) -> HdrState {
+    pub fn get_hdr_state(self) -> Result<HdrState, DisplayConfigError> {
         let mut info = DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2 {
             header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
                 r#type: DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2,
@@ -128,15 +128,15 @@ impl Display {
             ..Default::default()
         };
 
-        ck_err(unsafe { DisplayConfigGetDeviceInfo(&mut info.header) as _ }).unwrap();
+        ck_err(unsafe { DisplayConfigGetDeviceInfo(&mut info.header) as _ })?;
 
         if !info.flags.contains(DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2_FLAGS::HIGH_DYNAMIC_RANGE_SUPPORTED) {
-            return HdrState::Unsupported;
+            return Ok(HdrState::Unsupported);
         }
 
         match info.activeColorMode {
-            DISPLAYCONFIG_ADVANCED_COLOR_MODE_HDR => HdrState::Enabled,
-            _ => HdrState::Disabled
+            DISPLAYCONFIG_ADVANCED_COLOR_MODE_HDR => Ok(HdrState::Enabled),
+            _ => Ok(HdrState::Disabled)
         }
 
     }
